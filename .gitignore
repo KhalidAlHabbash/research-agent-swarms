@@ -1,0 +1,17 @@
+.codex/
+__pycache__/
+*.py[cod]
+*.egg-info/
+.coverage*
+.pytest_cache/
+.deepeval/
+.deepeval*
+.ruff_cache/
+build/
+dist/
+.venv/
+.env
+.env.*
+*.sqlite*
+*.db
+*.db-*
