@@ -24,7 +24,13 @@ python -m pip install '.[api]'
 cp .env.example .env
 ```
 
-Set `TAVILY_API_KEY` for web search, `RESEARCH_MODEL` to a full LiteLLM model ID such as `openrouter/openai/gpt-4o`, and the matching provider credential in `.env` (for example, `OPENROUTER_API_KEY`). For a custom endpoint, use `RESEARCH_MODEL_API_BASE` and, if it requires authentication, `RESEARCH_MODEL_API_KEY`.
+Set `TAVILY_API_KEY` for web search and `RESEARCH_MODEL` to a full LiteLLM model ID. Set the matching provider credential in `.env`. For a custom endpoint, use `RESEARCH_MODEL_API_BASE` and, if it requires authentication, `RESEARCH_MODEL_API_KEY`.
+
+### NVIDIA NIM
+
+For NVIDIA-hosted NIM, set `NVIDIA_NIM_API_KEY` and use `nvidia_nim/<catalog-model-id>` for `RESEARCH_MODEL`. Copy the model ID from the NVIDIA catalog, including its namespace. LiteLLM supplies the hosted endpoint by default. Use the same prefix for an optional hosted judge or dashboard model aliases. [LiteLLM NVIDIA NIM configuration](https://docs.litellm.ai/docs/providers/nvidia_nim)
+
+For self-hosted NIM, set `RESEARCH_MODEL` to `openai/<served-model-id>` and point `RESEARCH_MODEL_API_BASE` at your deployment's base URL, for example `http://127.0.0.1:8000/v1`. You can get the served model ID from `GET /v1/models`. Set `RESEARCH_MODEL_API_KEY` if your endpoint requires authentication. [NVIDIA NIM API reference](https://docs.nvidia.com/nim/large-language-models/reference/api-reference)
 
 Set `RESEARCH_JUDGE_MODEL` to use a separate judge, with `RESEARCH_JUDGE_API_BASE` and `RESEARCH_JUDGE_API_KEY` available for a custom judge endpoint. Otherwise the research model also evaluates the report.
 
