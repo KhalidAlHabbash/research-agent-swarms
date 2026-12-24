@@ -41,7 +41,10 @@ def _model_options(parser: argparse.ArgumentParser, *, multiple: bool = False) -
         help="Custom judge endpoint. Defaults to RESEARCH_JUDGE_API_BASE.",
     )
     parser.add_argument("--offline-sources", type=Path, help="JSON list of URL, title, and excerpt objects.")
-    parser.add_argument("--timeout", type=float, default=180, help="Run deadline in seconds.")
+    parser.add_argument(
+        "--timeout", type=float,
+        help="Run deadline in seconds. Overrides RESEARCH_TIMEOUT_SECONDS.",
+    )
 
 
 def _parser() -> argparse.ArgumentParser:
@@ -65,7 +68,39 @@ def _parser() -> argparse.ArgumentParser:
     return parser
 
 
-def _swarm(model: str, args: argparse.Namespace, store: SQLiteStore) -> ResearchSwarm:
+def _run_limits(timeout: float | None) -> Limits:
+    settings = {
+        "timeout_seconds": float,
+        "call_timeout_seconds": float,
+        "max_rounds": int,
+        "max_agents": int,
+        "max_workers": int,
+        "max_model_calls": int,
+        "max_searches": int,
+        "max_results_per_search": int,
+        "max_cost_usd": float,
+    }
+    overrides: dict[str, int | float] = {}
+    if timeout is not None:
+        overrides["timeout_seconds"] = timeout
+        del settings["timeout_seconds"]
+
+    for field, convert in settings.items():
+        variable = f"RESEARCH_{field.upper()}"
+        value = os.getenv(variable)
+        if value:
+            try:
+                overrides[field] = convert(value)
+            except ValueError as exc:
+                expected = "an integer" if convert is int else "a number"
+                raise ValueError(f"{variable} must be {expected}.") from exc
+
+    return Limits(**overrides)
+
+
+def _swarm(
+    model: str, args: argparse.Namespace, store: SQLiteStore, limits: Limits | None,
+) -> ResearchSwarm:
     key = os.getenv("RESEARCH_MODEL_API_KEY")
     role_models = {}
     if args.judge:
@@ -83,7 +118,7 @@ def _swarm(model: str, args: argparse.Namespace, store: SQLiteStore) -> Research
         search_provider=search,
         role_models=role_models,
         store=store,
-        limits=Limits(timeout_seconds=args.timeout),
+        limits=limits,
     )
 
 
@@ -92,6 +127,7 @@ def main(argv: list[str] | None = None) -> int:
     parser = _parser()
     args = parser.parse_args(argv)
     try:
+        limits = _run_limits(args.timeout) if hasattr(args, "timeout") else None
         with closing(SQLiteStore(args.db)) as store:
             if args.command == "audit":
                 for event in store.events(args.run_id):
@@ -124,10 +160,10 @@ def main(argv: list[str] | None = None) -> int:
                     alias, separator, model = value.partition("=")
                     if not separator or not alias or not model or alias in models:
                         parser.error("Use ALIAS=LITELLM_MODEL with a unique alias for --model or RESEARCH_MODELS.")
-                    models[alias] = _swarm(model, args, store)
+                    models[alias] = _swarm(model, args, store, limits)
                 uvicorn.run(create_app(models), host=args.host, port=args.port)
                 return 0
-            swarm = _swarm(args.model, args, store)
+            swarm = _swarm(args.model, args, store, limits)
             if args.command == "resume":
                 if store.get(args.run_id)["model"] != swarm.model.model:
                     parser.error("Set --model or RESEARCH_MODEL to the original CLI run's model identifier.")

@@ -119,9 +119,11 @@ Small local models need to produce reliable JSON to plan, draft and grade a repo
 
 ## Completion, audit and limits
 
+Set run limits in `.env` for `run`, `resume`, and `serve`. The defaults are listed in `.env.example`. `RESEARCH_TIMEOUT_SECONDS` sets the overall deadline for each attempt (180 seconds). The `--timeout` flag overrides it. `RESEARCH_CALL_TIMEOUT_SECONDS` sets the timeout for each model call and for the judge's full evaluation across all rubrics (35 seconds). Restart the dashboard server after changing its settings.
+
 - The library checks that each planned objective has findings with recorded evidence IDs. G-Eval separately scores task coverage, grounding and relevance/coherence. Judge scores are model judgments. Validate important claims against the sources.
 - A run retries with follow-up searches and revisions when checks fail. It ends as `completed`, `incomplete` or `failed`. An incomplete result gives the best available draft or evidence, gaps, and a stop reason.
-- Use `Limits` for per-attempt deadlines, rounds, concurrency and call limits. Optional `max_cost_usd` stops new work based on known model costs recorded so far. In-flight calls, unpriced models, Tavily fees and judge costs can make actual spend higher. Set provider-side budgets if you need a hard spending cap.
+- Set `RESEARCH_MAX_COST_USD` to stop new work based on known model costs recorded so far. It is disabled by default. In-flight calls, unpriced models, Tavily fees and judge costs can make actual spend higher. Set provider-side budgets if you need a hard spending cap. In the Python API, pass a `Limits` object to configure the same controls.
 - Use `swarm.resume(run_id)` or `await swarm.aresume(run_id)` with the same persistent store after extending limits or fixing a provider. Evidence and audit history are retained. If a process dies while holding a run, it becomes resumable when its lease expires.
 - Audit events record stage names, actor IDs, searches, citations, model usage, evaluation outcomes and failures. Credentials and common secret patterns are redacted. Raw model responses and private reasoning are excluded. Search results are treated as untrusted evidence.
 
