@@ -32,6 +32,8 @@ For NVIDIA-hosted NIM, set `NVIDIA_NIM_API_KEY` and use `nvidia_nim/<catalog-mod
 
 For self-hosted NIM, set `RESEARCH_MODEL` to `openai/<served-model-id>` and point `RESEARCH_MODEL_API_BASE` at your deployment's base URL, for example `http://127.0.0.1:8000/v1`. You can get the served model ID from `GET /v1/models`. Set `RESEARCH_MODEL_API_KEY` if your endpoint requires authentication. [NVIDIA NIM API reference](https://docs.nvidia.com/nim/large-language-models/reference/api-reference)
 
+Set `RESEARCH_SYNTHESIZER_MODEL` to a full LiteLLM model ID to use a separate model for drafting and revising the report. Leave it blank to use the run's main model. A separate synthesizer uses its own provider's endpoint and credentials. This setting applies to CLI and dashboard runs.
+
 Set `RESEARCH_JUDGE_MODEL` to use a separate judge, with `RESEARCH_JUDGE_API_BASE` and `RESEARCH_JUDGE_API_KEY` available for a custom judge endpoint. Otherwise the research model also evaluates the report.
 
 The CLI loads `.env` from the directory where you run it. For each setting, explicit CLI flags take precedence over exported environment variables, which take precedence over `.env`. Git ignores `.env`.

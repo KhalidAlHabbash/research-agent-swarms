@@ -18,11 +18,13 @@ def isolated_cli(tmp_path, monkeypatch):
     })
 
 
-def test_run_loads_models_and_provider_keys_from_dotenv(tmp_path, monkeypatch):
+@pytest.mark.parametrize("synthesizer", ["", "nvidia_nim/nvidia/test-synthesizer"])
+def test_run_loads_models_and_provider_keys_from_dotenv(tmp_path, monkeypatch, synthesizer):
     (tmp_path / ".env").write_text(
         "RESEARCH_MODEL=openai/from-file\n"
         "RESEARCH_MODEL_API_BASE=http://127.0.0.1:8080/v1\n"
         "RESEARCH_MODEL_API_KEY=file-model-key\n"
+        f"RESEARCH_SYNTHESIZER_MODEL={synthesizer}\n"
         "RESEARCH_JUDGE_MODEL=openai/judge\n"
         "RESEARCH_JUDGE_API_BASE=http://127.0.0.1:8081/v1\n"
         "RESEARCH_JUDGE_API_KEY=file-judge-key\n"
@@ -36,6 +38,8 @@ def test_run_loads_models_and_provider_keys_from_dotenv(tmp_path, monkeypatch):
 
     def run(swarm, task):
         selected.append((swarm.model, swarm.models["judge"]))
+        expected_synthesizer = ModelSpec(synthesizer) if synthesizer else swarm.model
+        assert swarm.models["synthesizer"] == expected_synthesizer
         assert swarm.limits == Limits()
         assert os.environ["TAVILY_API_KEY"] == "shell-tavily-key"
         assert os.environ["OPENROUTER_API_KEY"] == "file-provider-key"
@@ -126,14 +130,18 @@ def test_serve_registers_configured_models(tmp_path, monkeypatch, configuration,
     from research_swarm import api
 
     (tmp_path / ".env").write_text(
-        configuration + "\nRESEARCH_CALL_TIMEOUT_SECONDS=45\nRESEARCH_MAX_COST_USD=\n",
+        configuration
+        + "\nRESEARCH_SYNTHESIZER_MODEL=nvidia_nim/nvidia/test-synthesizer\n"
+        + "RESEARCH_CALL_TIMEOUT_SECONDS=45\nRESEARCH_MAX_COST_USD=\n",
         encoding="utf-8",
     )
     registered = []
     create_app = api.create_app
 
-    def check_limits(models):
-        assert all(swarm.limits == Limits(call_timeout_seconds=45) for swarm in models.values())
+    def check_configuration(models):
+        for swarm in models.values():
+            assert swarm.limits == Limits(call_timeout_seconds=45)
+            assert swarm.models["synthesizer"] == ModelSpec("nvidia_nim/nvidia/test-synthesizer")
         return create_app(models)
 
     def serve(app, **kwargs):
@@ -143,7 +151,7 @@ def test_serve_registers_configured_models(tmp_path, monkeypatch, configuration,
             registered.extend(response.json()["models"])
 
     monkeypatch.setattr(uvicorn, "run", serve)
-    monkeypatch.setattr(api, "create_app", check_limits)
+    monkeypatch.setattr(api, "create_app", check_configuration)
 
     assert main(["serve", *flags]) == 0
     assert registered == aliases

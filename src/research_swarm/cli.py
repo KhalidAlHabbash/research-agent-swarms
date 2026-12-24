@@ -103,6 +103,9 @@ def _swarm(
 ) -> ResearchSwarm:
     key = os.getenv("RESEARCH_MODEL_API_KEY")
     role_models = {}
+    synthesizer = os.getenv("RESEARCH_SYNTHESIZER_MODEL", "").strip()
+    if synthesizer:
+        role_models["synthesizer"] = ModelSpec(synthesizer)
     if args.judge:
         role_models["judge"] = ModelSpec(args.judge, args.judge_base, os.getenv("RESEARCH_JUDGE_API_KEY"))
     elif args.judge_base:
