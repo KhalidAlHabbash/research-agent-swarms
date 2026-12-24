@@ -18,18 +18,40 @@ python -m pip install .
 python -m pip install '.[api]'
 ```
 
-For cloud research, set `OPENROUTER_API_KEY` and `TAVILY_API_KEY` in your environment. LiteLLM also accepts direct provider model IDs and their corresponding credentials.
+## Configure Tavily and models
+
+```sh
+cp .env.example .env
+```
+
+Set `TAVILY_API_KEY` for web search, `RESEARCH_MODEL` to a full LiteLLM model ID such as `openrouter/openai/gpt-4o`, and the matching provider credential in `.env` (for example, `OPENROUTER_API_KEY`). For a custom endpoint, use `RESEARCH_MODEL_API_BASE` and, if it requires authentication, `RESEARCH_MODEL_API_KEY`.
+
+Set `RESEARCH_JUDGE_MODEL` to use a separate judge, with `RESEARCH_JUDGE_API_BASE` and `RESEARCH_JUDGE_API_KEY` available for a custom judge endpoint. Otherwise the research model also evaluates the report.
+
+The CLI loads `.env` from the directory where you run it. For each setting, explicit CLI flags take precedence over exported environment variables, which take precedence over `.env`. Git ignores `.env`.
 
 ## Run a task
+
+```sh
+research-swarm run "Compare battery recycling policies in France and Germany."
+```
+
+When embedding the library, load the file in your application and pass your model settings explicitly.
 
 ```python
 import os
 
-from research_swarm import ResearchSwarm, SQLiteStore
+from dotenv import load_dotenv
+from research_swarm import ModelSpec, ResearchSwarm, SQLiteStore
 
+load_dotenv(".env")
 store = SQLiteStore("research.sqlite3")
 swarm = ResearchSwarm(
-    model=f"openrouter/{os.environ['RESEARCH_MODEL_ID']}",
+    model=ModelSpec(
+        os.environ["RESEARCH_MODEL"],
+        os.getenv("RESEARCH_MODEL_API_BASE") or None,
+        os.getenv("RESEARCH_MODEL_API_KEY") or None,
+    ),
     store=store,
 )
 result = swarm.run("Compare battery recycling policies in France and Germany.")
@@ -39,16 +61,16 @@ print(result.evaluations)
 print(swarm.audit(result.id))
 ```
 
-Set `RESEARCH_MODEL_ID` to an OpenRouter catalog ID such as `openai/gpt-4o`. Change that ID between runs to switch models. Use `await swarm.arun(task)` inside an async application. To drive your own UI, iterate `swarm.stream(task)` or `swarm.astream(task)`, then load the result using the run ID in each event. Use `result.to_dict()` for structured JSON.
+Use `await swarm.arun(task)` inside an async application. To drive your own UI, iterate `swarm.stream(task)` or `swarm.astream(task)`, then load the result using the run ID in each event. Use `result.to_dict()` for structured JSON.
 
 `role_models` can override the `orchestrator`, `researcher`, `synthesizer` and `judge` models. An independent judge is useful when the research model’s own reports are being assessed. Supply a `ModelSpec` for roles that need a custom endpoint or credentials.
 
 ## Start the API and dashboard
 
+To list multiple models in the dashboard, set `RESEARCH_MODELS` to a comma-separated list of `alias=LiteLLM-model` entries in `.env`. With only `RESEARCH_MODEL` set, its dashboard alias is `default`. Custom model endpoint and key settings apply to all aliases. Repeat `--model alias=LiteLLM-model` to supply a different list for one server launch.
+
 ```sh
-research-swarm --db research.sqlite3 serve \
-  --model "cloud=openrouter/$RESEARCH_MODEL_ID" \
-  --model "alternate=openrouter/$RESEARCH_ALTERNATE_MODEL_ID"
+research-swarm serve
 ```
 
 Open [http://127.0.0.1:8000](http://127.0.0.1:8000) to select a configured model, submit a task, watch agents and searches, and view the report and audit trail. Save the run ID to reopen a result after a restart. Configure the server with stable model aliases for resumed jobs.

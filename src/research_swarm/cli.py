@@ -8,6 +8,8 @@ import os
 from pathlib import Path
 import sys
 
+from dotenv import load_dotenv
+
 from .models import Limits, ModelSpec, SearchHit
 from .providers import StaticSearch
 from .store import RunConflict, RunNotFound, SQLiteStore
@@ -17,14 +19,27 @@ from .swarm import ResearchSwarm
 def _model_options(parser: argparse.ArgumentParser, *, multiple: bool = False) -> None:
     if multiple:
         parser.add_argument(
-            "--model", action="append", required=True, metavar="ALIAS=LITELLM_MODEL",
-            help="Register a model alias. Repeat to enable model selection.",
+            "--model", action="append", metavar="ALIAS=LITELLM_MODEL",
+            help="Register a model alias. Repeat to replace the RESEARCH_MODELS list.",
         )
     else:
-        parser.add_argument("--model", required=True, help="LiteLLM model identifier.")
-    parser.add_argument("--api-base", help="Custom endpoint for the configured model(s).")
-    parser.add_argument("--judge", help="Separate LiteLLM judge model identifier.")
-    parser.add_argument("--judge-base", help="Custom endpoint for the separate judge.")
+        model = os.getenv("RESEARCH_MODEL") or None
+        parser.add_argument(
+            "--model", default=model, required=model is None,
+            help="LiteLLM model identifier. Defaults to RESEARCH_MODEL.",
+        )
+    parser.add_argument(
+        "--api-base", default=os.getenv("RESEARCH_MODEL_API_BASE") or None,
+        help="Custom model endpoint. Defaults to RESEARCH_MODEL_API_BASE.",
+    )
+    parser.add_argument(
+        "--judge", default=os.getenv("RESEARCH_JUDGE_MODEL") or None,
+        help="Separate LiteLLM judge model. Defaults to RESEARCH_JUDGE_MODEL.",
+    )
+    parser.add_argument(
+        "--judge-base", default=os.getenv("RESEARCH_JUDGE_API_BASE") or None,
+        help="Custom judge endpoint. Defaults to RESEARCH_JUDGE_API_BASE.",
+    )
     parser.add_argument("--offline-sources", type=Path, help="JSON list of URL, title, and excerpt objects.")
     parser.add_argument("--timeout", type=float, default=180, help="Run deadline in seconds.")
 
@@ -56,7 +71,7 @@ def _swarm(model: str, args: argparse.Namespace, store: SQLiteStore) -> Research
     if args.judge:
         role_models["judge"] = ModelSpec(args.judge, args.judge_base, os.getenv("RESEARCH_JUDGE_API_KEY"))
     elif args.judge_base:
-        raise ValueError("--judge-base requires --judge")
+        raise ValueError("A judge endpoint requires --judge or RESEARCH_JUDGE_MODEL.")
     search = "tavily"
     if args.offline_sources:
         entries = json.loads(args.offline_sources.read_text(encoding="utf-8"))
@@ -73,6 +88,7 @@ def _swarm(model: str, args: argparse.Namespace, store: SQLiteStore) -> Research
 
 
 def main(argv: list[str] | None = None) -> int:
+    load_dotenv(Path(".env"), override=False)
     parser = _parser()
     args = parser.parse_args(argv)
     try:
@@ -93,18 +109,28 @@ def main(argv: list[str] | None = None) -> int:
                     from .api import create_app
                 except ImportError:
                     parser.error("Install the package with the [api] extra to use serve.")
+                selections = args.model
+                if not selections:
+                    configured = os.getenv("RESEARCH_MODELS")
+                    default = os.getenv("RESEARCH_MODEL")
+                    if configured:
+                        selections = [value.strip() for value in configured.split(",")]
+                    elif default:
+                        selections = [f"default={default}"]
+                    else:
+                        parser.error("Set RESEARCH_MODELS or RESEARCH_MODEL, or supply --model.")
                 models = {}
-                for value in args.model:
+                for value in selections:
                     alias, separator, model = value.partition("=")
                     if not separator or not alias or not model or alias in models:
-                        parser.error("Use --model ALIAS=LITELLM_MODEL with a unique alias.")
+                        parser.error("Use ALIAS=LITELLM_MODEL with a unique alias for --model or RESEARCH_MODELS.")
                     models[alias] = _swarm(model, args, store)
                 uvicorn.run(create_app(models), host=args.host, port=args.port)
                 return 0
             swarm = _swarm(args.model, args, store)
             if args.command == "resume":
                 if store.get(args.run_id)["model"] != swarm.model.model:
-                    parser.error("Use the same --model identifier as the original CLI run.")
+                    parser.error("Set --model or RESEARCH_MODEL to the original CLI run's model identifier.")
                 result = swarm.resume(args.run_id)
             elif args.live:
                 run_id = None
